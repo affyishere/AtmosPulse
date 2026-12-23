@@ -54,7 +54,7 @@ Live-Weather-tracker/
 
 ## Run Locally
 
-git clone [https://github.com/affyishere/Live-Weather-tracker.git](https://github.com/affyishere/Live-Weather-tracker.git)
+git clone [https://github.com/affyishere/AtmosPulse.git](https://github.com/affyishere/AtmosPulse)
 
 cd Live-Weather-tracker
 
