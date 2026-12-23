@@ -6,13 +6,13 @@ An automated end-to-end data pipeline and Flask web dashboard that collects hour
 
 Open-Meteo Weather & Air Quality APIs
               ↓
-        collector.py          (90-day backfill + live hourly ingestion)
+        collector.py          #(90-day backfill + live hourly ingestion)
               ↓
-      SQLite (weather.db)     (Normalized schema, foreign key & unique constraints)
+      SQLite (weather.db)     #(Normalized schema, foreign key & unique constraints)
               ↓
-        analyzer.py           (Heat Index + 24-hour rolling Z-score anomaly detection)
+        analyzer.py           #(Heat Index + 24-hour rolling Z-score anomaly detection)
               ↓
-    Flask Dashboard & API     (KPI cards, alert banners, Chart.js trends, /api/latest)
+    Flask Dashboard & API     #(KPI cards, alert banners, Chart.js trends, /api/latest)
 
 ## Key Features
 
@@ -83,6 +83,14 @@ Open http://127.0.0.1:5000 in your browser.
 - 
 - GET /api/latest?city=Gaya — Filters the latest 10 readings for a specific city (Gaya, Patna, Delhi, or Lucknow).
 
+## Deployment & Automation
+
+• Repository: https://github.com/affyshere/Atmopulse
+
+• Workflows: Hourly runs via .github/workflows/update_weather.yml
+
+• Live Hosting: https://atmospulse.onrender.com/ (Render web service)
+
 ## Data Source
 
-Weather and air quality data provided by the free [Open-Meteo API](https://open-meteo.com/
+Weather and air quality data provided by the free [Open-Meteo API](https://open-meteo.com/)
