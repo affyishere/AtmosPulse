@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live City Weather, AQI & Comfort Logger</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div>
+                <h1>Live City Weather, AQI & Comfort Logger</h1>
+                <p class="subtitle">Real-time weather, air quality & rolling Z-score anomaly dashboard</p>
+            </div>
+            <form method="GET" action="/" class="city-form">
+                <label for="city">City:</label>
+                <select name="city" id="city" onchange="this.form.submit()">
+                    {% for city in cities %}
+                    <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>
+                        {{ city|title }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </form>
+        </header>
+
+        <section class="alerts">
+            {% for alert in alerts %}
+            <div class="alert alert-{{ alert.level }}">{{ alert.text }}</div>
+            {% endfor %}
+        </section>
+
+        {% if latest %}
+        <section class="kpi-grid">
+            <div class="kpi-card">
+                <span class="kpi-label">Temperature</span>
+                <span class="kpi-value">{{ "%.1f"|format(latest.temp_c) }}°C</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Heat Index</span>
+                <span class="kpi-value">{{ "%.1f"|format(latest.heat_index) if latest.heat_index is not none else "N/A" }}°C</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Humidity</span>
+                <span class="kpi-value">{{ "%.0f"|format(latest.humidity) }}%</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Wind Speed</span>
+                <span class="kpi-value">{{ "%.1f"|format(latest.wind_kmh) }} km/h</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">PM2.5</span>
+                <span class="kpi-value">{{ "%.1f"|format(latest.pm2_5) if latest.pm2_5 is not none else "N/A" }} µg/m³</span>
+            </div>
+        </section>
+        <p class="timestamp">Last recorded: {{ latest.recorded_at }} IST</p>
+        {% endif %}
+
+        <section class="charts-grid">
+            <div class="panel">
+                <h2>Temperature & Heat Index (Last 48 Hours)</h2>
+                <canvas id="tempChart"></canvas>
+            </div>
+            <div class="panel">
+                <h2>PM2.5 Trend (Last 48 Hours)</h2>
+                <canvas id="aqiChart"></canvas>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Recent Readings</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Timestamp (IST)</th>
+                            <th>Temp (°C)</th>
+                            <th>Heat Index (°C)</th>
+                            <th>Humidity (%)</th>
+                            <th>Wind (km/h)</th>
+                            <th>PM2.5 (µg/m³)</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in readings %}
+                        <tr>
+                            <td>{{ r.recorded_at }}</td>
+                            <td>{{ "%.1f"|format(r.temp_c) }}</td>
+                            <td>{{ "%.1f"|format(r.heat_index) if r.heat_index is not none else "—" }}</td>
+                            <td>{{ "%.0f"|format(r.humidity) }}</td>
+                            <td>{{ "%.1f"|format(r.wind_kmh) }}</td>
+                            <td>{{ "%.1f"|format(r.pm2_5) if r.pm2_5 is not none else "—" }}</td>
+                            <td>
+                                {% if r.is_anomaly == 1 %}
+                                <span class="badge badge-danger">Anomaly</span>
+                                {% else %}
+                                <span class="badge badge-ok">Normal</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    <script id="chart-data" type="application/json">{{ chart_data | tojson }}</script>
+    <script>
+        const chartData = JSON.parse(document.getElementById("chart-data").textContent);
+        new Chart(document.getElementById("tempChart"), {
+            type: "line",
+            data: {
+                labels: chartData.labels,
+                datasets: [
+                    {
+                        label: "Temp (°C)",
+                        data: chartData.temp,
+                        borderColor: "#2563eb",
+                        backgroundColor: "rgba(37, 99, 235, 0.1)",
+                        tension: 0.3,
+                        fill: true
+                    },
+                    {
+                        label: "Heat Index (°C)",
+                        data: chartData.heat_index,
+                        borderColor: "#ea580c",
+                        borderDash: [5, 5],
+                        tension: 0.3,
+                        fill: false
+                    }
+                ]
+            },
+            options: { responsive: true, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+        });
+
+        new Chart(document.getElementById("aqiChart"), {
+            type: "line",
+            data: {
+                labels: chartData.labels,
+                datasets: [
+                    {
+                        label: "PM2.5 (µg/m³)",
+                        data: chartData.pm25,
+                        borderColor: "#7c3aed",
+                        backgroundColor: "rgba(124, 58, 237, 0.12)",
+                        tension: 0.3,
+                        fill: true
+                    }
+                ]
+            },
+            options: { responsive: true, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+        });
+    </script>
+</body>
+</html>
