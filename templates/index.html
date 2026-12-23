@@ -1,158 +1,530 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live City Weather, AQI & Comfort Logger</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <title>AtmosPulse — Live Weather, AQI & Anomaly Logger</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+
     <div class="container">
-        <header class="header">
-            <div>
-                <h1>Live City Weather, AQI & Comfort Logger</h1>
-                <p class="subtitle">Real-time weather, air quality & rolling Z-score anomaly dashboard</p>
+        <!-- Top Navigation -->
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-icon">🌤</div>
+                <div>
+                    <h1>AtmosPulse</h1>
+                    <p class="subtitle">Live City Weather, AQI &amp; Anomaly Analytics</p>
+                </div>
             </div>
-            <form method="GET" action="/" class="city-form">
-                <label for="city">City:</label>
-                <select name="city" id="city" onchange="this.form.submit()">
-                    {% for city in cities %}
-                    <option value="{{ city }}" {% if city == selected_city %}selected{% endif %}>
-                        {{ city|title }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </form>
+
+            <div class="topbar-actions">
+
+                </a>
+                <button id="refreshBtn" class="btn btn-ghost" type="button">↻ Refresh</button>
+                <button id="themeToggle" class="btn btn-icon" type="button" title="Toggle Light/Dark theme">
+                    ☀️
+                </button>
+            </div>
         </header>
 
-        <section class="alerts">
-            {% for alert in alerts %}
-            <div class="alert alert-{{ alert.level }}">{{ alert.text }}</div>
-            {% endfor %}
+        <!-- Controls Bar -->
+        <section class="controls-bar">
+            <div class="pill-group" id="cityPills">
+                {% for city in cities %}
+                <button
+                    type="button"
+                    class="pill {% if city == selected_city %}active{% endif %}"
+                    data-city="{{ city }}"
+                >
+                    {{ city|title }}
+                </button>
+                {% endfor %}
+            </div>
+
+            <div class="pill-group pill-group-sm" id="rangePills">
+                <button type="button" class="pill" data-hours="24">24H</button>
+                <button type="button" class="pill active" data-hours="48">48H</button>
+                <button type="button" class="pill" data-hours="168">7D</button>
+                <button type="button" class="pill" data-hours="720">30D</button>
+            </div>
         </section>
 
-        {% if latest %}
-        <section class="kpi-grid">
-            <div class="kpi-card">
-                <span class="kpi-label">Temperature</span>
-                <span class="kpi-value">{{ "%.1f"|format(latest.temp_c) }}°C</span>
+        <!-- Live Alerts -->
+        <section class="alerts" id="alertsContainer"></section>
+
+        <!-- Hero + KPI Cards -->
+        <section class="kpi-grid" id="kpiGrid">
+            <div class="glass kpi-hero">
+                <div class="kpi-meta">
+                    <span class="live-dot"></span>
+                    <span id="heroCity">{{ selected_city|title }}</span>
+                    <span class="kpi-time" id="heroTime">—</span>
+                </div>
+                <div class="hero-temp-row">
+                    <span class="hero-temp" id="kpiTemp">—</span>
+                    <span class="delta" id="deltaTemp">—</span>
+                </div>
+                <p class="hero-sub">
+                    Feels like <strong id="kpiHeatIndex">—</strong> · Range <span id="rangeSummary">—</span>
+                </p>
             </div>
-            <div class="kpi-card">
-                <span class="kpi-label">Heat Index</span>
-                <span class="kpi-value">{{ "%.1f"|format(latest.heat_index) if latest.heat_index is not none else "N/A" }}°C</span>
+
+            <div class="glass kpi-card">
+                <span class="kpi-label">Air Quality (PM2.5)</span>
+                <div class="kpi-row">
+                    <span class="kpi-value" id="kpiPm25">—</span>
+                    <span class="aqi-pill" id="aqiBadge">—</span>
+                </div>
+                <span class="kpi-foot" id="deltaPm25">24h change: —</span>
             </div>
-            <div class="kpi-card">
+
+            <div class="glass kpi-card">
                 <span class="kpi-label">Humidity</span>
-                <span class="kpi-value">{{ "%.0f"|format(latest.humidity) }}%</span>
+                <div class="kpi-row">
+                    <span class="kpi-value" id="kpiHumidity">—</span>
+                </div>
+                <span class="kpi-foot" id="deltaHumidity">24h change: —</span>
             </div>
-            <div class="kpi-card">
+            <div class="glass kpi-card">
                 <span class="kpi-label">Wind Speed</span>
-                <span class="kpi-value">{{ "%.1f"|format(latest.wind_kmh) }} km/h</span>
-            </div>
-            <div class="kpi-card">
-                <span class="kpi-label">PM2.5</span>
-                <span class="kpi-value">{{ "%.1f"|format(latest.pm2_5) if latest.pm2_5 is not none else "N/A" }} µg/m³</span>
+                <div class="kpi-row">
+                    <span class="kpi-value" id="kpiWind">—</span>
+                </div>
+                <span class="kpi-foot" id="anomalyStat">Anomalies in window: —</span>
             </div>
         </section>
-        <p class="timestamp">Last recorded: {{ latest.recorded_at }} IST</p>
-        {% endif %}
 
+        <!-- Main Charts -->
         <section class="charts-grid">
-            <div class="panel">
-                <h2>Temperature & Heat Index (Last 48 Hours)</h2>
-                <canvas id="tempChart"></canvas>
+            <div class="glass panel panel-wide">
+                <div class="panel-head">
+                    <div>
+                        <h2>Temperature &amp; Heat Index Trend</h2>
+                        <p class="panel-sub">Red dots mark statistically detected anomalies (|Z| ≥ 2.5)</p>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <canvas id="tempChart"></canvas>
+                </div>
             </div>
-            <div class="panel">
-                <h2>PM2.5 Trend (Last 48 Hours)</h2>
-                <canvas id="aqiChart"></canvas>
+
+            <div class="glass panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>PM2.5 Air Quality</h2>
+                        <p class="panel-sub">Color-coded by CPCB severity level</p>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <canvas id="aqiChart"></canvas>
+                </div>
+            </div>
+
+            <div class="glass panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>Humidity &amp; Wind</h2>
+                        <p class="panel-sub">Dual-axis comfort profile</p>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <canvas id="comfortChart"></canvas>
+                </div>
+            </div>
+
+            <div class="glass panel panel-wide">
+                <div class="panel-head">
+                    <div>
+                        <h2>City Comparison (Latest Readings)</h2>
+                        <p class="panel-sub">Side-by-side Temperature vs. PM2.5 across tracked cities</p>
+                    </div>
+                </div>
+                <div class="chart-box chart-box-sm">
+                    <canvas id="compareChart"></canvas>
+                </div>
             </div>
         </section>
 
-        <section class="panel">
-            <h2>Recent Readings</h2>
+        <!-- Filterable Readings Table -->
+        <section class="glass panel">
+            <div class="panel-head">
+             <div>
+                 <h2>Recent Hourly Logs</h2>
+                 <p class="panel-sub" id="tableCount">Showing latest readings</p>
+             </div>
+             <div class="table-actions">
+                 <button id="anomalyOnlyBtn" class="pill" type="button">
+                     ⚡ Anomalies Only
+                 </button>
+                 <a id="exportBtn" class="btn" href="/api/export?city={{ selected_city }}">
+                     ⬇ Export CSV
+                 </a>
+             </div>
+            </div>
             <div class="table-wrap">
                 <table>
                     <thead>
                         <tr>
                             <th>Timestamp (IST)</th>
-                            <th>Temp (°C)</th>
-                            <th>Heat Index (°C)</th>
-                            <th>Humidity (%)</th>
-                            <th>Wind (km/h)</th>
-                            <th>PM2.5 (µg/m³)</th>
+                            <th>Temp</th>
+                            <th>Heat Index</th>
+                            <th>Humidity</th>
+                            <th>Wind</th>
+                            <th>PM2.5</th>
                             <th>Status</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {% for r in readings %}
-                        <tr>
-                            <td>{{ r.recorded_at }}</td>
-                            <td>{{ "%.1f"|format(r.temp_c) }}</td>
-                            <td>{{ "%.1f"|format(r.heat_index) if r.heat_index is not none else "—" }}</td>
-                            <td>{{ "%.0f"|format(r.humidity) }}</td>
-                            <td>{{ "%.1f"|format(r.wind_kmh) }}</td>
-                            <td>{{ "%.1f"|format(r.pm2_5) if r.pm2_5 is not none else "—" }}</td>
-                            <td>
-                                {% if r.is_anomaly == 1 %}
-                                <span class="badge badge-danger">Anomaly</span>
-                                {% else %}
-                                <span class="badge badge-ok">Normal</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
+                    <tbody id="readingsBody"></tbody>
                 </table>
             </div>
         </section>
+
+        <footer class="footer">
+            Powered by <strong>Open-Meteo</strong> · SQLite · pandas · Flask · Chart.js
+        </footer>
     </div>
-    <script id="chart-data" type="application/json">{{ chart_data | tojson }}</script>
+
+    <script id="initial-data" type="application/json">{{ payload | tojson }}</script>
     <script>
-        const chartData = JSON.parse(document.getElementById("chart-data").textContent);
-        new Chart(document.getElementById("tempChart"), {
-            type: "line",
-            data: {
-                labels: chartData.labels,
-                datasets: [
-                    {
-                        label: "Temp (°C)",
-                        data: chartData.temp,
-                        borderColor: "#2563eb",
-                        backgroundColor: "rgba(37, 99, 235, 0.1)",
-                        tension: 0.3,
-                        fill: true
-                    },
-                    {
-                        label: "Heat Index (°C)",
-                        data: chartData.heat_index,
-                        borderColor: "#ea580c",
-                        borderDash: [5, 5],
-                        tension: 0.3,
-                        fill: false
-                    }
-                ]
-            },
-            options: { responsive: true, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+        let currentData = JSON.parse(document.getElementById("initial-data").textContent);
+        let activeCity = currentData.city || "";
+        let activeHours = currentData.hours || 48;
+        let anomaliesOnly = false;
+        let charts = {};
+
+        // Theme persistence
+        const root = document.documentElement;
+        const themeBtn = document.getElementById("themeToggle");
+        const savedTheme = localStorage.getItem("atmos-theme") || "dark";
+        root.setAttribute("data-theme", savedTheme);
+        themeBtn.textContent = savedTheme === "dark" ? "☀️ Light" : "🌙 Dark";
+
+        themeBtn.addEventListener("click", function () {
+            const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            root.setAttribute("data-theme", next);
+            localStorage.setItem("atmos-theme", next);
+            themeBtn.textContent = next === "dark" ? "☀️ Light" : "🌙 Dark";
+            renderCharts(currentData);
         });
 
-        new Chart(document.getElementById("aqiChart"), {
-            type: "line",
-            data: {
-                labels: chartData.labels,
-                datasets: [
-                    {
-                        label: "PM2.5 (µg/m³)",
-                        data: chartData.pm25,
-                        borderColor: "#7c3aed",
-                        backgroundColor: "rgba(124, 58, 237, 0.12)",
-                        tension: 0.3,
-                        fill: true
+        function themeColors() {
+            const dark = root.getAttribute("data-theme") === "dark";
+            return {
+                grid: dark ? "rgba(148, 163, 184, 0.12)" : "rgba(15, 23, 42, 0.08)",
+                tick: dark ? "#94a3b8" : "#64748b",
+                tooltipBg: dark ? "rgba(15, 23, 42, 0.95)" : "rgba(255, 255, 255, 0.98)",
+                tooltipText: dark ? "#f8fafc" : "#0f172a"
+            };
+        }
+
+        function pmColor(val) {
+            if (val === null || val === undefined) return "rgba(148, 163, 184, 0.5)";
+            if (val <= 30) return "rgba(34, 197, 94, 0.85)";
+            if (val <= 60) return "rgba(132, 204, 22, 0.85)";
+            if (val <= 90) return "rgba(245, 158, 11, 0.88)";
+            if (val <= 120) return "rgba(249, 115, 22, 0.9)";
+            return "rgba(239, 68, 68, 0.92)";
+        }
+
+        function formatDelta(val, unit) {
+            if (val === undefined || val === null) return "24h change: —";
+            const arrow = val > 0 ? "↑" : (val < 0 ? "↓" : "→");
+            return "24h: " + arrow + " " + Math.abs(val) + unit;
+        }
+
+        function destroyCharts() {
+            Object.values(charts).forEach(function (c) {
+                if (c) c.destroy();
+            });
+            charts = {};
+        }
+
+        function renderCharts(data) {
+            destroyCharts();
+            const tc = themeColors();
+            const ch = data.chart;
+
+            const baseOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { labels: { color: tc.tick, usePointStyle: true, boxWidth: 8 } },
+                    tooltip: {
+                        backgroundColor: tc.tooltipBg,
+                        titleColor: tc.tooltipText,
+                        bodyColor: tc.tooltipText,
+                        borderColor: tc.grid,
+                        borderWidth: 1,
+                        padding: 10,
+                        cornerRadius: 8
                     }
-                ]
-            },
-            options: { responsive: true, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: tc.tick, maxTicksLimit: 9 } },
+                    y: { grid: { color: tc.grid }, ticks: { color: tc.tick } }
+                }
+            };
+
+            // 1. Temperature & Heat Index with Anomaly dots
+            const tempCtx = document.getElementById("tempChart").getContext("2d");
+            const tempGrad = tempCtx.createLinearGradient(0, 0, 0, 260);
+            tempGrad.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+            tempGrad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
+
+            charts.temp = new Chart(tempCtx, {type: "line",
+                data: {
+                    labels: ch.labels,
+                    datasets: [
+                        {
+                            label: "Temp (°C)",
+                            data: ch.temp,
+                            borderColor: "#38bdf8",
+                            backgroundColor: tempGrad,
+                            borderWidth: 2.5,
+                            tension: 0.35,
+                            fill: true,
+                            pointRadius: ch.anomaly.map(function (a) { return a === 1 ? 5 : 0; }),
+                            pointBackgroundColor: ch.anomaly.map(function (a) { return a === 1 ? "#ef4444" : "#38bdf8"; }),
+                            pointBorderColor: "#fff",
+                            pointBorderWidth: ch.anomaly.map(function (a) { return a === 1 ? 1.5 : 0; })
+                        },
+                        {
+                            label: "Heat Index (°C)",
+                            data: ch.heat_index,
+                            borderColor: "#fb923c",
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            tension: 0.35,
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: baseOptions
+            });
+
+            // 2. Color-coded PM2.5 Bar Chart
+            const aqiCtx = document.getElementById("aqiChart").getContext("2d");
+            charts.aqi = new Chart(aqiCtx, {
+                type: "bar",
+                data: {
+                    labels: ch.labels,
+                    datasets: [
+                        {
+                            label: "PM2.5 (µg/m³)",
+                            data: ch.pm25,
+                            backgroundColor: ch.pm25.map(pmColor),
+                            borderRadius: 4
+                        }
+                    ]
+                },
+                options: baseOptions
+            });
+
+            // 3. Dual-Axis Humidity & Wind
+            const comfortCtx = document.getElementById("comfortChart").getContext("2d");
+            charts.comfort = new Chart(comfortCtx, {
+                type: "line",
+                data: {
+                    labels: ch.labels,
+                    datasets: [
+                        {
+                            label: "Humidity (%)",
+                            data: ch.humidity,
+                            borderColor: "#818cf8",
+                            backgroundColor: "rgba(129, 140, 248, 0.14)",
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 0,
+                            yAxisID: "y"
+                        },
+                        {
+                            label: "Wind (km/h)",
+                            data: ch.wind,
+                            borderColor: "#2dd4bf",
+                            borderWidth: 2,
+                            tension: 0.35,
+                            pointRadius: 0,
+                            yAxisID: "y1"
+                        }
+                    ]
+                },
+                options: Object.assign({}, baseOptions, {
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: tc.tick, maxTicksLimit: 7 } },
+                        y: { position: "left", grid: { color: tc.grid }, ticks: { color: tc.tick } },
+                        y1: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: tc.tick } }
+                    }
+                })
+            });
+
+            // 4. Multi-City Comparison
+            const compCtx = document.getElementById("compareChart").getContext("2d");
+            charts.compare = new Chart(compCtx, {
+                type: "bar",
+                data: {
+                    labels: data.compare.map(function (c) {
+                        return c.city.charAt(0).toUpperCase() + c.city.slice(1);
+                    }),
+                    datasets: [
+                        {
+                            label: "Temp (°C)",
+                            data: data.compare.map(function (c) { return c.temp_c; }),
+                            backgroundColor: "rgba(56, 189, 248, 0.85)",
+                            borderRadius: 6
+                        },
+                        {
+                            label: "PM2.5 (µg/m³)",
+                            data: data.compare.map(function (c) { return c.pm2_5; }),
+                            backgroundColor: "rgba(167, 139, 250, 0.85)",
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: baseOptions
+            });
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById("readingsBody");
+            const rows = anomaliesOnly
+                ? data.readings.filter(function (r) { return r.is_anomaly === 1; })
+                : data.readings;
+
+            document.getElementById("tableCount").textContent =
+                "Showing " + rows.length + " hourly readings" + (anomaliesOnly ? " (anomalies only)" : "");
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="empty-row">No matching readings in this window.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rows.map(function (r) {
+                const hiText = r.heat_index !== null ? r.heat_index.toFixed(1) + "°C" : "—";
+                const pmText = r.pm2_5 !== null ? r.pm2_5.toFixed(1) + " µg/m³" : "—";
+                const badge = r.is_anomaly === 1
+                    ? '<span class="badge badge-danger">Anomaly</span>'
+                    : '<span class="badge badge-ok">Normal</span>';
+                return (
+                    "<tr>" +
+                    '<td class="mono">' + r.recorded_at.replace("T", " ") + "</td>" +
+                    "<td><strong>" + r.temp_c.toFixed(1) + "°C</strong></td>" +
+                    "<td>" + hiText + "</td>" +
+                    "<td>" + Math.round(r.humidity) + "%</td>" +
+                    "<td>" + r.wind_kmh.toFixed(1) + " km/h</td>" +
+                    "<td>" + pmText + "</td>" +
+                    "<td>" + badge + "</td>" +
+                    "</tr>"
+                );
+            }).join("");
+        }
+
+        function renderUI(data) {
+            currentData = data;
+            activeCity = data.city;
+            activeHours = data.hours;
+
+            document.getElementById("exportBtn").href = "/api/export?city=" + encodeURIComponent(activeCity);
+
+            // Alerts
+            const alertsEl = document.getElementById("alertsContainer");
+            alertsEl.innerHTML = data.alerts.map(function (a) {
+                return '<div class="alert alert-' + a.level + '"><span>' + a.icon + "</span> " + a.text + "</div>";
+            }).join("");
+
+            // KPIs
+            const l = data.latest;
+            if (l) {
+                document.getElementById("heroCity").textContent = l.city.charAt(0).toUpperCase() + l.city.slice(1);
+                document.getElementById("heroTime").textContent = l.recorded_at.replace("T", " ") + " IST";
+                document.getElementById("kpiTemp").textContent = l.temp_c.toFixed(1) + "°C";
+                document.getElementById("kpiHeatIndex").textContent = l.heat_index !== null ? l.heat_index.toFixed(1) + "°C" : "N/A";
+                document.getElementById("kpiHumidity").textContent = Math.round(l.humidity) + "%";
+                document.getElementById("kpiWind").textContent = l.wind_kmh.toFixed(1) + " km/h";
+                document.getElementById("kpiPm25").textContent = l.pm2_5 !== null ? l.pm2_5.toFixed(1) : "N/A";
+                const dTemp = document.getElementById("deltaTemp");
+                if (data.deltas.temp !== undefined) {
+                    const arrow = data.deltas.temp > 0 ? "↑" : (data.deltas.temp < 0 ? "↓" : "→");
+                    dTemp.textContent = arrow + " " + Math.abs(data.deltas.temp) + "°C vs 24h";
+                    dTemp.className = "delta " + (data.deltas.temp > 0 ? "delta-up" : "delta-down");
+                } else {
+                    dTemp.textContent = "—";
+                    dTemp.className = "delta";
+                }
+
+                document.getElementById("deltaPm25").textContent = formatDelta(data.deltas.pm25, " µg/m³");
+                document.getElementById("deltaHumidity").textContent = formatDelta(data.deltas.humidity, "%");
+
+                const aqiEl = document.getElementById("aqiBadge");
+                aqiEl.textContent = data.aqi.label;
+                aqiEl.className = "aqi-pill aqi-" + data.aqi.class;
+
+                const minT = data.stats.min_temp !== null ? data.stats.min_temp : "—";
+                const maxT = data.stats.max_temp !== null ? data.stats.max_temp : "—";
+                document.getElementById("rangeSummary").textContent = minT + "° / " + maxT + "°";
+                document.getElementById("anomalyStat").textContent = "Anomalies in window: " + data.stats.anomaly_count;
+            }
+
+            renderCharts(data);
+            renderTable(data);
+        }
+
+        async function loadData(city, hours) {
+            const btn = document.getElementById("refreshBtn");
+            btn.textContent = "Loading…";
+            try {
+                const res = await fetch("/api/history?city=" + encodeURIComponent(city) + "&hours=" + hours);
+                const data = await res.json();
+                renderUI(data);
+                history.replaceState(null, "", "/?city=" + encodeURIComponent(city) + "&hours=" + hours);
+            } finally {
+                btn.textContent = "↻ Refresh";
+            }
+        }
+
+        // City pills
+        document.querySelectorAll("#cityPills .pill").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                document.querySelectorAll("#cityPills .pill").forEach(function (p) {
+                    p.classList.remove("active");
+                });
+                btn.classList.add("active");
+                loadData(btn.dataset.city, activeHours);
+            });
         });
+
+        // Time range pills
+        document.querySelectorAll("#rangePills .pill").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                document.querySelectorAll("#rangePills .pill").forEach(function (p) {
+                    p.classList.remove("active");
+                });
+                btn.classList.add("active");
+                loadData(activeCity, Number(btn.dataset.hours));
+            });
+        });
+
+        document.getElementById("refreshBtn").addEventListener("click", function () {
+            loadData(activeCity, activeHours);
+        });
+
+        document.getElementById("anomalyOnlyBtn").addEventListener("click", function (e) {
+            anomaliesOnly = !anomaliesOnly;
+            e.target.classList.toggle("active", anomaliesOnly);
+            renderTable(currentData);
+        });
+
+        // Initial render
+        renderUI(currentData);
     </script>
 </body>
 </html>
