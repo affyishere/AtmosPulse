@@ -2,6 +2,10 @@
 
 An automated end-to-end data pipeline and Flask web dashboard that collects hourly weather and PM2.5 air quality readings, calculates Heat Index and rolling Z-score anomalies, and serves live alerts across Gaya, Patna, Delhi, and Lucknow.
 
+## preview
+
+![Atmospulse Sample](sample.png)
+
 ## Architecture
 
 Open-Meteo Weather & Air Quality APIs
