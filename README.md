@@ -80,7 +80,7 @@ Open http://127.0.0.1:5000 in your browser.
 ## API Endpoint
 
 - GET /api/latest — Returns the 10 most recent readings across all cities as JSON.
-- 
+  
 - GET /api/latest?city=Gaya — Filters the latest 10 readings for a specific city (Gaya, Patna, Delhi, or Lucknow).
 
 ## Deployment & Automation
